@@ -1,0 +1,151 @@
+# =============================================================================
+#  OpenPID Library - NMake file  (MSVC toolchain)
+#
+#  Output layout
+#  -------------
+#    build\msvc\windows\binaries\   tests and examples
+#    build\msvc\windows\libs\       static/import/shared libraries
+#    build\msvc\windows\obj\        object files
+#
+#  Usage
+#  -----
+#    nmake /f Makefile.nmake              build everything
+#    nmake /f Makefile.nmake lib          static library only
+#    nmake /f Makefile.nmake shared       shared library only
+#    nmake /f Makefile.nmake tests        unit test binary only
+#    nmake /f Makefile.nmake run-tests    build and run unit tests
+#    nmake /f Makefile.nmake examples     build examples-gnuplot programs
+#    nmake /f Makefile.nmake clean        remove build\msvc\windows
+#    nmake /f Makefile.nmake clean-all    remove build
+# =============================================================================
+
+BUILD_BASE = build\msvc
+BUILD_DIR  = $(BUILD_BASE)\windows
+BIN_DIR    = $(BUILD_DIR)\binaries
+TEST_BIN_DIR = $(BUILD_DIR)\tests
+LIB_DIR    = $(BUILD_DIR)\libs
+OBJ_DIR    = $(BUILD_DIR)\obj
+TEST_OBJ_DIR = $(OBJ_DIR)\tests
+EXAMPLE_OBJ_DIR = $(OBJ_DIR)\examples
+SHARED_OBJ_DIR = $(OBJ_DIR)\shared
+
+SRC_DIR = src
+TEST_SRC_DIR = tests
+EXAMPLE_DIR = examples-gnuplot
+
+CC = cl.exe
+AR = lib.exe
+
+CFLAGS = /nologo /W4 /std:c11 /O2 /Zi /FS /MT /I$(SRC_DIR) /D_CRT_SECURE_NO_WARNINGS /Fd$(LIB_DIR)\openpid.pdb
+SHARED_CFLAGS = $(CFLAGS) /DOPENPID_SHARED /DBUILD_LIB_SHARED /Fd$(LIB_DIR)\openpid_dll.pdb
+EXAMPLE_CFLAGS = $(CFLAGS) /DOPENPID_SHARED
+LDFLAGS = /nologo /DEBUG /OPT:REF /OPT:ICF
+
+LIB_OBJ = $(OBJ_DIR)\open_pid.obj
+STATIC_LIB = $(LIB_DIR)\OpenPID.lib
+SHARED_DLL = $(BIN_DIR)\OpenPID.dll
+SHARED_IMPLIB = $(LIB_DIR)\OpenPID_shared.lib
+TEST_BIN = $(TEST_BIN_DIR)\test_pid.exe
+
+EXAMPLE_BINS = \
+    $(BIN_DIR)\adaptive_tunings.exe \
+    $(BIN_DIR)\basic.exe \
+    $(BIN_DIR)\light_regulator.exe \
+    $(BIN_DIR)\p_on_measurement.exe \
+    $(BIN_DIR)\rc.exe \
+    $(BIN_DIR)\rc_ladder_2nd_order.exe \
+    $(BIN_DIR)\rlc_2nd_order.exe \
+    $(BIN_DIR)\relay_output.exe
+
+all: _dirs lib shared tests examples
+    @echo.
+    @echo Build complete [MSVC cl.exe]
+    @echo   Output dir : $(BUILD_DIR)
+    @echo   Binaries   : $(BIN_DIR)
+    @echo   Libraries  : $(LIB_DIR)
+    @echo   Objects    : $(OBJ_DIR)
+
+_dirs:
+    @if not exist $(BUILD_BASE) mkdir $(BUILD_BASE)
+    @if not exist $(BUILD_DIR) mkdir $(BUILD_DIR)
+    @if not exist $(BIN_DIR) mkdir $(BIN_DIR)
+    @if not exist $(TEST_BIN_DIR) mkdir $(TEST_BIN_DIR)
+    @if not exist $(LIB_DIR) mkdir $(LIB_DIR)
+    @if not exist $(OBJ_DIR) mkdir $(OBJ_DIR)
+    @if not exist $(TEST_OBJ_DIR) mkdir $(TEST_OBJ_DIR)
+    @if not exist $(EXAMPLE_OBJ_DIR) mkdir $(EXAMPLE_OBJ_DIR)
+    @if not exist $(SHARED_OBJ_DIR) mkdir $(SHARED_OBJ_DIR)
+
+lib: _dirs $(STATIC_LIB)
+
+shared: _dirs $(SHARED_DLL)
+
+tests: _dirs $(TEST_BIN)
+
+run-tests: tests
+    $(TEST_BIN)
+
+examples: _dirs $(EXAMPLE_BINS)
+
+$(STATIC_LIB): $(LIB_OBJ)
+    $(AR) /nologo /OUT:$@ $**
+
+$(LIB_OBJ): $(SRC_DIR)\open_pid.c $(SRC_DIR)\open_pid.h
+    $(CC) $(CFLAGS) /c $(SRC_DIR)\open_pid.c /Fo$@
+
+$(SHARED_DLL): $(SRC_DIR)\open_pid.c $(SRC_DIR)\open_pid.h
+    $(CC) $(SHARED_CFLAGS) /LD /Fo$(SHARED_OBJ_DIR)\ $(SRC_DIR)\open_pid.c /link $(LDFLAGS) /OUT:$@ /IMPLIB:$(SHARED_IMPLIB)
+
+$(TEST_BIN): $(SRC_DIR)\open_pid.c $(SRC_DIR)\open_pid.h $(TEST_SRC_DIR)\test_pid.c
+    $(CC) $(CFLAGS) /c $(SRC_DIR)\open_pid.c /Fo$(OBJ_DIR)\open_pid.obj
+    $(CC) $(CFLAGS) /c $(TEST_SRC_DIR)\test_pid.c /Fo$(TEST_OBJ_DIR)\test_pid.obj
+    $(CC) $(CFLAGS) $(OBJ_DIR)\open_pid.obj $(TEST_OBJ_DIR)\test_pid.obj /Fe$@ /link $(LDFLAGS)
+
+$(BIN_DIR)\adaptive_tunings.exe: $(EXAMPLE_DIR)\adaptive_tunings.c $(SHARED_DLL) $(SRC_DIR)\open_pid.h
+    $(CC) $(EXAMPLE_CFLAGS) /c $(EXAMPLE_DIR)\adaptive_tunings.c /Fo$(EXAMPLE_OBJ_DIR)\adaptive_tunings.obj
+    $(CC) $(EXAMPLE_CFLAGS) $(EXAMPLE_OBJ_DIR)\adaptive_tunings.obj /Fe$@ /link $(LDFLAGS) $(SHARED_IMPLIB)
+
+$(BIN_DIR)\basic.exe: $(EXAMPLE_DIR)\basic.c $(SHARED_DLL) $(SRC_DIR)\open_pid.h
+    $(CC) $(EXAMPLE_CFLAGS) /c $(EXAMPLE_DIR)\basic.c /Fo$(EXAMPLE_OBJ_DIR)\basic.obj
+    $(CC) $(EXAMPLE_CFLAGS) $(EXAMPLE_OBJ_DIR)\basic.obj /Fe$@ /link $(LDFLAGS) $(SHARED_IMPLIB)
+
+$(BIN_DIR)\light_regulator.exe: $(EXAMPLE_DIR)\light_regulator.c $(SHARED_DLL) $(SRC_DIR)\open_pid.h $(EXAMPLE_DIR)\gnuplot.h
+    $(CC) $(EXAMPLE_CFLAGS) /c $(EXAMPLE_DIR)\light_regulator.c /Fo$(EXAMPLE_OBJ_DIR)\light_regulator.obj
+    $(CC) $(EXAMPLE_CFLAGS) $(EXAMPLE_OBJ_DIR)\light_regulator.obj /Fe$@ /link $(LDFLAGS) $(SHARED_IMPLIB)
+
+$(BIN_DIR)\p_on_measurement.exe: $(EXAMPLE_DIR)\p_on_measurement.c $(SHARED_DLL) $(SRC_DIR)\open_pid.h $(EXAMPLE_DIR)\gnuplot.h
+    $(CC) $(EXAMPLE_CFLAGS) /c $(EXAMPLE_DIR)\p_on_measurement.c /Fo$(EXAMPLE_OBJ_DIR)\p_on_measurement.obj
+    $(CC) $(EXAMPLE_CFLAGS) $(EXAMPLE_OBJ_DIR)\p_on_measurement.obj /Fe$@ /link $(LDFLAGS) $(SHARED_IMPLIB)
+
+$(BIN_DIR)\rc.exe: $(EXAMPLE_DIR)\rc.c $(SHARED_DLL) $(SRC_DIR)\open_pid.h $(EXAMPLE_DIR)\gnuplot.h
+    $(CC) $(EXAMPLE_CFLAGS) /c $(EXAMPLE_DIR)\rc.c /Fo$(EXAMPLE_OBJ_DIR)\rc.obj
+    $(CC) $(EXAMPLE_CFLAGS) $(EXAMPLE_OBJ_DIR)\rc.obj /Fe$@ /link $(LDFLAGS) $(SHARED_IMPLIB)
+
+$(BIN_DIR)\rc_ladder_2nd_order.exe: $(EXAMPLE_DIR)\rc_ladder_2nd_order.c $(SHARED_DLL) $(SRC_DIR)\open_pid.h $(EXAMPLE_DIR)\gnuplot.h
+    $(CC) $(EXAMPLE_CFLAGS) /c $(EXAMPLE_DIR)\rc_ladder_2nd_order.c /Fo$(EXAMPLE_OBJ_DIR)\rc_ladder_2nd_order.obj
+    $(CC) $(EXAMPLE_CFLAGS) $(EXAMPLE_OBJ_DIR)\rc_ladder_2nd_order.obj /Fe$@ /link $(LDFLAGS) $(SHARED_IMPLIB)
+
+$(BIN_DIR)\rlc_2nd_order.exe: $(EXAMPLE_DIR)\rlc_2nd_order.c $(SHARED_DLL) $(SRC_DIR)\open_pid.h $(EXAMPLE_DIR)\gnuplot.h
+    $(CC) $(EXAMPLE_CFLAGS) /c $(EXAMPLE_DIR)\rlc_2nd_order.c /Fo$(EXAMPLE_OBJ_DIR)\rlc_2nd_order.obj
+    $(CC) $(EXAMPLE_CFLAGS) $(EXAMPLE_OBJ_DIR)\rlc_2nd_order.obj /Fe$@ /link $(LDFLAGS) $(SHARED_IMPLIB)
+
+$(BIN_DIR)\relay_output.exe: $(EXAMPLE_DIR)\relay_output.c $(SHARED_DLL) $(SRC_DIR)\open_pid.h $(EXAMPLE_DIR)\gnuplot.h
+    $(CC) $(EXAMPLE_CFLAGS) /c $(EXAMPLE_DIR)\relay_output.c /Fo$(EXAMPLE_OBJ_DIR)\relay_output.obj
+    $(CC) $(EXAMPLE_CFLAGS) $(EXAMPLE_OBJ_DIR)\relay_output.obj /Fe$@ /link $(LDFLAGS) $(SHARED_IMPLIB)
+
+clean:
+    @if exist $(BUILD_DIR) rmdir /s /q $(BUILD_DIR)
+
+clean-all:
+    @if exist build rmdir /s /q build
+
+help:
+    @echo OpenPID NMake targets:
+    @echo   all        Build static/shared libs, tests, and examples
+    @echo   lib        Build static library
+    @echo   shared     Build shared library
+    @echo   tests      Build unit tests
+    @echo   run-tests  Build and run unit tests
+    @echo   examples   Build examples-gnuplot programs
+    @echo   clean      Remove build\msvc\windows
+    @echo   clean-all  Remove build directory

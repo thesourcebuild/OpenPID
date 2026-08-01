@@ -1,0 +1,88 @@
+#######################################
+# Syntax Coloring Map For PID Library
+#######################################
+
+#######################################
+# Datatypes (KEYWORD1)
+#######################################
+
+PID	KEYWORD1
+
+#######################################
+# Methods and Functions (KEYWORD2)
+#######################################
+
+SetMode	KEYWORD2
+Compute	KEYWORD2
+SetOutputLimits	KEYWORD2
+SetTunings	KEYWORD2
+SetControllerDirection	KEYWORD2
+SetSampleTime	KEYWORD2
+GetKp	KEYWORD2
+GetKi	KEYWORD2
+GetKd	KEYWORD2
+GetMode	KEYWORD2
+GetDirection	KEYWORD2
+
+#######################################
+# Constants (LITERAL1)
+#######################################
+
+AUTOMATIC	LITERAL1
+MANUAL	LITERAL1
+DIRECT	LITERAL1
+REVERSE	LITERAL1
+P_ON_E	LITERAL1
+P_ON_M	LITERAL1
+
+#######################################
+# OpenPID (portable C99 implementation, see src/open_pid.h)
+#######################################
+
+#######################################
+# Datatypes (KEYWORD1)
+#######################################
+
+PID_struct_t	KEYWORD1
+PID_Mode_Enum_t	KEYWORD1
+PID_Direction_Enum_t	KEYWORD1
+PID_POn_Enum_t	KEYWORD1
+
+#######################################
+# Methods and Functions (KEYWORD2)
+#######################################
+
+pid_init	KEYWORD2
+pid_set_tunings	KEYWORD2
+pid_set_derivative_filter	KEYWORD2
+pid_set_sample_time	KEYWORD2
+pid_set_output_limits	KEYWORD2
+pid_set_rate_limit	KEYWORD2
+pid_set_direction	KEYWORD2
+pid_set_proportional_mode	KEYWORD2
+pid_set_mode	KEYWORD2
+pid_reset	KEYWORD2
+pid_update	KEYWORD2
+pid_get_kp	KEYWORD2
+pid_get_ki	KEYWORD2
+pid_get_kd	KEYWORD2
+pid_get_mode	KEYWORD2
+pid_get_direction	KEYWORD2
+pid_get_proportional_mode	KEYWORD2
+pid_get_output	KEYWORD2
+pid_get_integrator	KEYWORD2
+pid_set_anti_windup_gain	KEYWORD2
+pid_get_anti_windup_gain	KEYWORD2
+
+#######################################
+# Constants (LITERAL1)
+#######################################
+
+PID_MODE_MANUAL	LITERAL1
+PID_MODE_AUTOMATIC	LITERAL1
+PID_DIRECT	LITERAL1
+PID_REVERSE	LITERAL1
+PID_P_ON_ERROR	LITERAL1
+PID_P_ON_MEASUREMENT	LITERAL1
+PID_ANTIWINDUP_CLAMP	LITERAL1
+PID_ANTIWINDUP_BACK_CALCULATION	LITERAL1

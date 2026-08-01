@@ -1,0 +1,17 @@
+{
+  "name": "OpenPID",
+  "keywords": "PID, controller, derivative-filter, anti-windup, slew-rate, C99, embedded, control-loop",
+  "description": "A C99 PID controller with derivative-on-measurement, proportional-on-measurement mode, filtered derivative, output saturation & slew-rate limiting, integrator anti-windup (clamp/back-calculation), manual/automatic bumpless transfer, and runtime-tunable gains. Works on AVR, ARM, RISC-V or desktop sim.",
+  "url": "https://github.com/thesourcebuild/OpenPID",
+  "include": "open_pid",
+  "authors": [
+    {
+      "name": "Muhammad Hassaan Shah"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thesourcebuild/OpenPID.git"
+  },
+  "frameworks": "arduino"
+}

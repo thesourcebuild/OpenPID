@@ -1,0 +1,55 @@
+# Build directories
+build/
+bin/
+obj/
+
+# Compiled object files
+*.o
+*.obj
+
+# Libraries
+*.lib
+*.a
+*.dll
+*.so
+*.dylib
+
+# Executables
+*.exe
+*.out
+*.app
+
+# Windows/Visual Studio overrides and debug files
+*.pdb
+*.ilk
+*.map
+*.exp
+.vs/
+*.user
+*.suo
+
+# Temporary / Log files
+*.log
+*.tmp
+lint_output.txt
+QnA.docx
+
+# OS generated files
+.DS_Store
+Thumbs.db
+~$*
+
+# Static Analyzer
+.PVS-Studio
+
+# AI 
+graphify-out
+.opencode
+
+.github
+
+# Proteus simulation
+arduino_328p_rc_ldr_demo/Project Backups
+arduino_328p_rc_2nd_order/Project Backups
+*.workspace
+*.pdsbak
