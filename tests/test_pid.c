@@ -94,6 +94,16 @@ static void test_null_pid_guards(void) {
 #endif
 }
 
+static void test_error_getter(void) {
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 1.0f, 0.0f, 0.0f, 1.0f, -1000.0f, 1000.0f);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  (void)update_with(&pid, 10.0f, 4.0f);
+  CHECK(APPROX(pid_get_error(&pid), 6.0f, 1e-6f),
+        "error getter reports setpoint minus input");
+}
+
 static void test_bound_update_uses_init_bindings(void) {
   PID_struct_t pid;
   pid_float_t setpoint = 10.0f;
@@ -158,6 +168,28 @@ static void test_output_saturation(void) {
   CHECK(APPROX(out_low, 0.0f, 1e-6f), "output clamps to out_min");
 }
 
+static void test_set_output_limits_clamps_state(void) {
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 10.0f, 1.0f, 0.0f, 1.0f, 0.0f, 255.0f);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  for (int i = 0; i < 50; i++) {
+    (void)update_with(&pid, 1000.0f, 0.0f);
+  }
+  CHECK(APPROX(pid_get_output(&pid), 255.0f, 1e-3f),
+        "output saturates before the limit change");
+
+  pid_set_output_limits(&pid, 0.0f, 100.0f);
+  CHECK(pid_get_integrator(&pid) <= 100.0f + 1e-3f,
+        "integrator clamped down to the new out_max");
+  CHECK(APPROX(pid_get_output(&pid), 100.0f, 1e-3f),
+        "held output clamped to the new out_max");
+
+  pid_set_output_limits(&pid, 200.0f, 100.0f);
+  CHECK(APPROX(pid_get_output(&pid), 100.0f, 1e-3f),
+        "invalid output limits are rejected");
+}
+
 static void test_rate_limit(void) {
   PID_struct_t pid;
   pid_init(&pid, NULL, NULL, NULL, 1000.0f, 0.0f, 0.0f, 1.0f, 0.0f, 100000.0f);
@@ -176,6 +208,18 @@ static void test_rate_limit(void) {
         "first rate-limited step capped at max_step");
   CHECK(APPROX(out3, 20.0f, 1e-3f),
         "second rate-limited step advances by max_step again");
+}
+
+static void test_rate_limit_first_sample_unlimited(void) {
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 1000.0f, 0.0f, 0.0f, 1.0f, 0.0f, 100000.0f);
+  pid_set_rate_limit(&pid, 10.0f);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  /* Huge error on the very first sample: priming must not be capped. */
+  pid_float_t out1 = update_with(&pid, 1000.0f, 0.0f);
+  CHECK(APPROX(out1, 100000.0f, 1e-3f),
+        "first sample ignores the rate limit and saturates");
 }
 
 static void test_derivative_on_measurement_no_setpoint_kick(void) {
@@ -199,19 +243,84 @@ static void test_derivative_on_measurement_no_setpoint_kick(void) {
         "derivative reacts to a real measurement change");
 }
 
+static void test_filtered_derivative_response(void) {
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 0.0f, 0.0f, 0.45f, 0.1f, -1000.0f, 1000.0f);
+  pid_set_derivative_filter(&pid, 0.4f);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  pid_float_t out1 = update_with(&pid, 0.0f, 0.0f);
+  pid_float_t out2 = update_with(&pid, 0.0f, 1.0f);
+  pid_float_t out3 = update_with(&pid, 0.0f, 1.0f);
+
+  CHECK(APPROX(out1, 0.0f, 1e-6f), "filtered derivative primes at zero");
+  CHECK(APPROX(out2, -1.0f, 1e-6f), "filtered derivative matches first step");
+  CHECK(APPROX(out3, -0.7777778f, 1e-5f),
+        "filtered derivative decays on a held measurement");
+}
+
+static void test_unfiltered_derivative(void) {
+  /* Default tau == 0 exercises the no-filter branch: -Kd*dMeasurement/dt. */
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 0.0f, 0.0f, 0.5f, 0.1f, -1000.0f, 1000.0f);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  (void)update_with(&pid, 0.0f, 0.0f);
+  pid_float_t out = update_with(&pid, 0.0f, 1.0f);
+  CHECK(APPROX(out, -5.0f, 1e-6f),
+        "unfiltered derivative is -Kd*dMeasurement/dt on a measurement step");
+}
+
+static void test_derivative_filter_half_sample_degenerate(void) {
+  /* tau == dt/2 zeroes the recursive smoothing term (2*tau - dt == 0), so the
+   * filter collapses to an unfiltered derivative with no memory. Verify the
+   * documented behavior rather than silently regressing it. */
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 0.0f, 0.0f, 0.5f, 0.1f, -1000.0f, 1000.0f);
+  pid_set_derivative_filter(&pid, 0.05f); /* dt/2 */
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  (void)update_with(&pid, 0.0f, 0.0f);
+  pid_float_t out1 = update_with(&pid, 0.0f, 1.0f); /* d_meas = 1 */
+  pid_float_t out2 = update_with(&pid, 0.0f, 1.0f); /* d_meas = 0 */
+
+  CHECK(APPROX(out1, -5.0f, 1e-5f),
+        "half-sample filter behaves as unfiltered on a step");
+  CHECK(APPROX(out2, 0.0f, 1e-5f),
+        "half-sample filter keeps no recursive memory");
+}
+
 static void test_bumpless_transfer(void) {
   PID_struct_t pid;
   pid_init(&pid, NULL, NULL, NULL, 1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 100.0f);
 
-  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 40.0f);
-  CHECK(APPROX(pid_get_integrator(&pid), 40.0f, 1e-6f),
-        "integrator seeded from bumpless_output");
-  CHECK(APPROX(pid_get_output(&pid), 40.0f, 1e-6f),
-        "output seeded from bumpless_output");
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 75.0f);
+  CHECK(APPROX(pid_get_integrator(&pid), 75.0f, 1e-6f),
+        "integrator seeded from nonzero bumpless_output");
+  CHECK(APPROX(pid_get_output(&pid), 75.0f, 1e-6f),
+        "output seeded from nonzero bumpless_output");
 
   /* Zero error immediately after transfer -> output must not jump. */
   pid_float_t out = update_with(&pid, 5.0f, 5.0f);
-  CHECK(APPROX(out, 40.0f, 1e-3f), "zero error at transfer produces no bump");
+  CHECK(APPROX(out, 75.0f, 1e-3f), "zero error at transfer produces no bump");
+}
+
+static void test_auto_manual_auto_resets_derivative(void) {
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 0.0f, 0.0f, 10.0f, 0.1f, -1000.0f, 1000.0f);
+  pid_set_derivative_filter(&pid, 0.4f);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  (void)update_with(&pid, 0.0f, 0.0f);
+  pid_float_t out = update_with(&pid, 0.0f, 1.0f);
+  CHECK(out < 0.0f, "derivative term is active in automatic mode");
+
+  pid_set_mode(&pid, PID_MODE_MANUAL, 0.0f);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  pid_float_t out_after = update_with(&pid, 0.0f, 0.0f);
+  CHECK(APPROX(out_after, 0.0f, 1e-6f),
+        "re-entering automatic mode clears the derivative state");
 }
 
 #if PID_ANTIWINDUP_METHOD == PID_ANTIWINDUP_CLAMP
@@ -296,7 +405,38 @@ static void test_set_anti_windup_gain_rejects_negative(void) {
   CHECK(APPROX(pid_get_anti_windup_gain(&pid), 5.0f, 1e-6f),
         "negative Kaw is rejected, prior value kept");
 }
+
 #endif
+
+static void test_sustained_saturation_sign_flip_recovery(void) {
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 1.0f, 100.0f, 0.0f, 1.0f, 0.0f, 10.0f);
+#if PID_ANTIWINDUP_METHOD == PID_ANTIWINDUP_BACK_CALCULATION
+  pid_set_anti_windup_gain(&pid, 0.5f);
+#endif
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  for (int i = 0; i < 25; i++) {
+    (void)update_with(&pid, 1000.0f, 0.0f);
+  }
+  CHECK(APPROX(pid_get_output(&pid), 10.0f, 1e-3f),
+        "sustained positive error saturates at out_max");
+
+  for (int i = 0; i < 25; i++) {
+    (void)update_with(&pid, -1000.0f, 0.0f);
+  }
+
+  CHECK(APPROX(pid_get_output(&pid), 0.0f, 1e-3f),
+        "opposing sustained error recovers to out_min");
+#if PID_ANTIWINDUP_METHOD == PID_ANTIWINDUP_CLAMP
+  /* Clamp mode never lets the integrator escape the output range. Back
+   * calculation deliberately does allow it to wind past out_max to reach the
+   * saturated-command equilibrium, so only clamp is checked here. */
+  CHECK(pid_get_integrator(&pid) >= -1e-3f &&
+            pid_get_integrator(&pid) <= 10.0f + 1e-3f,
+        "anti-windup keeps integrator bounded through the sign flip");
+#endif
+}
 
 static void test_runtime_sample_time_change(void) {
   PID_struct_t pid;
@@ -353,6 +493,52 @@ static void test_compute_self_sampling(void) {
   pid_set_mode(&pid, PID_MODE_MANUAL, 0.0f);
   fake_tick_ms = 200U;
   CHECK(!pid_compute(&pid), "manual mode does not compute");
+}
+
+static void test_tick_source_re_registration_resets(void) {
+  PID_struct_t pid;
+  pid_float_t setpoint = 10.0f;
+  pid_float_t input = 0.0f;
+  pid_float_t output = -1.0f;
+
+  pid_init(&pid, &setpoint, &input, &output, 1.0f, 0.0f, 0.0f, 0.1f, 0.0f,
+           100.0f);
+  pid_register_tick_source(&pid, fake_tick_source);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  fake_tick_ms = 100U;
+  CHECK(pid_compute(&pid), "first compute at tick 100 runs");
+  CHECK(!pid_compute(&pid), "subsequent same-tick compute is gated");
+
+  /* Re-registering must reset the gating state so compute runs again. */
+  pid_register_tick_source(&pid, fake_tick_source);
+  CHECK(pid_compute(&pid), "re-registered tick source computes immediately");
+}
+
+static void test_compute_large_tick_jump_no_catchup(void) {
+  PID_struct_t pid;
+  pid_float_t setpoint = 10.0f;
+  pid_float_t input = 0.0f;
+  pid_float_t output = -1.0f;
+
+  pid_init(&pid, &setpoint, &input, &output, 0.0f, 1.0f, 0.0f, 0.1f, -1000.0f,
+           1000.0f);
+  pid_register_tick_source(&pid, fake_tick_source);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  fake_tick_ms = 0U;
+  CHECK(pid_compute(&pid), "first compute runs at tick 0");
+  CHECK(APPROX(pid_get_integrator(&pid), 1.0f, 1e-6f),
+        "first compute advances the integrator once");
+
+  fake_tick_ms = 1000U;
+  CHECK(pid_compute(&pid), "large tick jump still computes once");
+  CHECK(APPROX(pid_get_integrator(&pid), 2.0f, 1e-6f),
+        "large tick jump does not trigger catch-up steps");
+  CHECK(APPROX(output, 2.0f, 1e-6f),
+        "output reflects a single control update after the jump");
+
+  CHECK(!pid_compute(&pid), "same large tick remains gated");
 }
 
 static void test_millisecond_wrappers_match_seconds_api(void) {
@@ -468,6 +654,26 @@ static void test_setpoint_weighting(void) {
         "weighted mode preserves an existing intermediate weight");
 }
 
+static void test_weighted_proportional_with_i_and_d(void) {
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 2.0f, 1.0f, 0.5f, 1.0f, -1000.0f,
+           1000.0f);
+  pid_set_setpoint_weight(&pid, 0.25f);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  (void)update_with(&pid, 0.0f, 0.0f);
+
+  pid_float_t out1 = update_with(&pid, 10.0f, 0.0f);
+  pid_float_t out2 = update_with(&pid, 10.0f, 5.0f);
+
+  CHECK(pid_get_proportional_mode(&pid) == PID_P_ON_WEIGHTED,
+        "weighted mode stays selected with I and D enabled");
+  CHECK(APPROX(out1, 15.0f, 1e-6f),
+        "weighted P/I/D output matches the first step");
+  CHECK(APPROX(out2, 7.5f, 1e-6f),
+        "weighted P/I/D output matches the measurement step");
+}
+
 static void test_setpoint_weighting_runtime_kp_change(void) {
   PID_struct_t pid;
   pid_init(&pid, NULL, NULL, NULL, 2.0f, 0.0f, 0.0f, 1.0f, -1000.0f,
@@ -517,6 +723,18 @@ static void test_direction_reverse(void) {
         "reverse action: positive error -> negative output");
 }
 
+static void test_reverse_direction_derivative(void) {
+  PID_struct_t pid;
+  pid_init(&pid, NULL, NULL, NULL, 0.0f, 0.0f, 10.0f, 0.1f, -1000.0f, 1000.0f);
+  pid_set_direction(&pid, PID_REVERSE);
+  pid_set_mode(&pid, PID_MODE_AUTOMATIC, 0.0f);
+
+  (void)update_with(&pid, 0.0f, 0.0f);
+  pid_float_t out = update_with(&pid, 0.0f, 1.0f);
+  CHECK(APPROX(out, 100.0f, 1e-2f),
+        "reverse direction flips the derivative sign");
+}
+
 int main(void) {
   test_init_defaults();
   test_null_pid_guards();
@@ -524,9 +742,16 @@ int main(void) {
   test_setTunings_rejects_negative();
   test_manual_mode_holds_output();
   test_output_saturation();
+  test_set_output_limits_clamps_state();
   test_rate_limit();
+  test_rate_limit_first_sample_unlimited();
   test_derivative_on_measurement_no_setpoint_kick();
+  test_filtered_derivative_response();
+  test_unfiltered_derivative();
+  test_derivative_filter_half_sample_degenerate();
   test_bumpless_transfer();
+  test_auto_manual_auto_resets_derivative();
+  test_sustained_saturation_sign_flip_recovery();
 #if PID_ANTIWINDUP_METHOD == PID_ANTIWINDUP_CLAMP
   test_anti_windup_clamps_integrator();
 #else
@@ -536,12 +761,17 @@ int main(void) {
 #endif
   test_runtime_sample_time_change();
   test_compute_self_sampling();
+  test_tick_source_re_registration_resets();
+  test_compute_large_tick_jump_no_catchup();
   test_millisecond_wrappers_match_seconds_api();
   test_proportional_on_measurement();
   test_setpoint_weighting();
+  test_weighted_proportional_with_i_and_d();
   test_setpoint_weighting_runtime_kp_change();
   test_reset();
   test_direction_reverse();
+  test_reverse_direction_derivative();
+  test_error_getter();
 
   if (failures == 0) {
     printf("All tests passed.\n");

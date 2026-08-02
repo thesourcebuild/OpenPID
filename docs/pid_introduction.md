@@ -39,6 +39,30 @@ If the plant changes too much within one sample period, the controller can react
 
 > **Note:** sample_time sets how often the PID updates its Output. If it is too large relative to the plant’s response time i.e (If the plant changes too much within a single sample period), the PID controller may react too late i.e cannot react in time, overshoot, bang-bang oscillation, or wind up the integrator before it gets another chance to correct.
 
+## Anti-Windup
+
+When the `Output` saturates at `out_min`/`out_max` while the error stays high,
+the integral term keeps accumulating — "integrator windup" — so on recovery the
+controller overshoots. OpenPID selects the anti-windup method at compile time
+via `PID_ANTIWINDUP_METHOD`:
+
+- **Clamp (default):** the integrator is clamped to the output range on every
+  update. Predictable — `pid_get_integrator()` always stays within
+  `[out_min, out_max]` — but the controller must unwind from the clamp point
+  before it can act again.
+
+- **Back-calculation (Kaw):** the previous saturation error is fed back into
+  the integrator through `Kaw`; nothing is clamped. The integrator settles to
+  whatever value makes the *unsaturated* command equal the saturated output,
+  which can legitimately sit outside the output range (for example below
+  `out_min` when the proportional term alone exceeds `out_max`). Recovery is
+  typically faster, but the integrator state is no longer bounded by the output
+  limits. The returned output never goes out of bounds. It's only the integrator state (and the pre-clamp command) that can leave the range in back-calculation mode.
+
+Both methods converge to a finite integrator equilibrium — neither winds up
+without bound — but only clamp guarantees the integrator stays inside the
+output range.
+
 ### Common Failure Modes
 
 - Bang-bang oscillation: `Output` slams between min and max because each correction overshoots.

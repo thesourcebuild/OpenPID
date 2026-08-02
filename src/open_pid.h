@@ -49,7 +49,9 @@ typedef double pid_float_t;
 #define PID_ANTIWINDUP_CLAMP (0)
 
 /** @brief Feed the previous saturation error back into the integrator through
- * Kaw. */
+ * Kaw. Unlike clamp, the integrator is not bounded by the output range and may
+ * settle outside it while saturated. The returned output never goes out of bounds.
+ * It's only the integrator state (and the pre-clamp command) that can leave the range in back-calculation mode. */
 #define PID_ANTIWINDUP_BACK_CALCULATION (1)
 
 /** @brief Compile-time selected anti-windup method. */

@@ -3,7 +3,7 @@
  * @brief Version information for the OpenPID Library.
  *
  * AUTO-GENERATED — do not edit manually.
- * Source: version file
+ * Source: version file + git describe
  *
  * Defines the library version as individual numeric components, as a packed
  * 32-bit word, and as a human-readable string.
@@ -44,7 +44,7 @@ extern "C" {
 #define OPEN_PID_VERSION_MINOR 1
 
 /** @brief Revision / patch number. Incremented on bug-fix releases. */
-#define OPEN_PID_VERSION_REVISION 0
+#define OPEN_PID_VERSION_REVISION 1
 
 /**
  * @brief Packed version word: 0x00MMmmrr (major, minor, revision).
@@ -79,7 +79,7 @@ extern "C" {
 #define OPEN_PID_VERSION_XSTR(v) OPEN_PID_VERSION_STR(v)
 
 /**
- * @brief Human-readable version string, for example @c "0.1.0".
+ * @brief Human-readable version string, for example @c "f0cc25f-dirty".
  *
  * Built from the individual numeric components via the stringify helpers.
  */
